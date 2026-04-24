@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreamStats — Dashboard Multi-Plateformes</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#09090f;--surface:#111119;--card:#16161f;--card2:#1c1c27;
+  --border:#252535;--border2:#2e2e42;
+  --txt:#eeeef5;--muted:#6b6b8a;--hint:#3d3d55;
+  --accent:#a78bfa;--accent2:#7c3aed;
+  --tiktok:#ff2d55;--youtube:#ff0000;--twitch:#9146ff;--insta:#e1306c;--twitter:#1d9bf0;
+  --green:#4ade80;--red:#f87171;--amber:#fbbf24;
+}
+html,body{min-height:100vh;background:var(--bg);color:var(--txt);font-family:'DM Sans',sans-serif;font-size:14px}
+
+/* ── Layout ── */
+.app{display:flex;min-height:100vh}
+.sidebar{width:240px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;z-index:50;overflow-y:auto}
+.main{margin-left:240px;flex:1;display:flex;flex-direction:column;min-height:100vh}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:16px 32px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:40}
+.content{padding:28px 32px;flex:1}
+
+/* ── Sidebar ── */
+.logo{padding:24px 20px 20px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}
+.logo-mark{width:34px;height:34px;background:linear-gradient(135deg,var(--accent2),var(--accent));border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;font-family:'Syne',sans-serif;color:white}
+.logo-text{font-family:'Syne',sans-serif;font-size:16px;font-weight:700;color:var(--txt)}
+.logo-text span{color:var(--accent)}
+
+.nav-section-label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--hint);padding:16px 20px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 20px;color:var(--muted);cursor:pointer;transition:.15s;border-left:2px solid transparent;font-size:13px;text-decoration:none}
+.nav-item:hover{color:var(--txt);background:rgba(167,139,250,.06);border-left-color:var(--hint)}
+.nav-item.active{color:var(--txt);background:rgba(167,139,250,.1);border-left-color:var(--accent)}
+.nav-item svg{width:15px;height:15px;flex-shrink:0;opacity:.7}
+.nav-item.active svg,.nav-item:hover svg{opacity:1}
+
+.plat-nav{display:flex;align-items:center;gap:10px;padding:8px 20px;cursor:pointer;transition:.15s;font-size:12px;color:var(--muted);border-left:2px solid transparent}
+.plat-nav:hover{background:rgba(255,255,255,.03)}
+.plat-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.plat-badge{margin-left:auto;font-size:10px;padding:2px 7px;border-radius:10px;background:rgba(74,222,128,.12);color:var(--green);font-weight:500}
+.plat-badge.nc{background:rgba(255,255,255,.06);color:var(--muted)}
+
+.sidebar-footer{margin-top:auto;padding:16px 20px;border-top:1px solid var(--border)}
+.user-pill{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border-radius:10px;cursor:pointer;transition:.15s}
+.user-pill:hover{background:var(--card2)}
+.user-avatar{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--accent2),var(--tiktok));display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:white;flex-shrink:0}
+.user-name{font-size:12px;font-weight:500;color:var(--txt)}
+.user-sub{font-size:10px;color:var(--muted)}
+
+/* ── Topbar ── */
+.page-title{font-family:'Syne',sans-serif;font-size:16px;font-weight:700}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.period-group{display:flex;background:var(--card);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.period-btn{padding:6px 14px;font-size:12px;font-family:'DM Sans',sans-serif;border:none;background:transparent;color:var(--muted);cursor:pointer;transition:.15s}
+.period-btn:hover{color:var(--txt);background:rgba(255,255,255,.04)}
+.period-btn.active{background:rgba(167,139,250,.15);color:var(--accent)}
+.refresh-btn{padding:7px 14px;background:rgba(167,139,250,.12);color:var(--accent);border:1px solid rgba(167,139,250,.25);border-radius:8px;font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif;transition:.15s;display:flex;align-items:center;gap:6px}
+.refresh-btn:hover{background:rgba(167,139,250,.2)}
+.refresh-btn.loading svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Stats grid ── */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;position:relative;overflow:hidden;transition:.2s}
+.stat-card:hover{border-color:var(--border2);transform:translateY(-1px)}
+.stat-glow{position:absolute;top:-20px;right:-20px;width:80px;height:80px;border-radius:50%;opacity:.06;pointer-events:none}
+.stat-platform{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.stat-platform-dot{width:6px;height:6px;border-radius:50%}
+.stat-label{font-size:11px;color:var(--muted);margin-bottom:6px;font-weight:500}
+.stat-value{font-family:'Syne',sans-serif;font-size:28px;font-weight:700;color:var(--txt);line-height:1;margin-bottom:8px}
+.stat-change{font-size:11px;display:flex;align-items:center;gap:4px;font-weight:500}
+.stat-change.up{color:var(--green)}.stat-change.down{color:var(--red)}
+.stat-source{font-size:10px;color:var(--hint);margin-top:4px}
+
+/* ── Charts row ── */
+.charts-row{display:grid;grid-template-columns:1.7fr 1fr;gap:14px;margin-bottom:24px}
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+.card-title{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;color:var(--txt)}
+.card-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.leg{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.leg-sq{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+
+/* ── Bottom row ── */
+.bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:24px}
+.table-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px}
+.t-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+.t-row:last-child{border-bottom:none}
+.t-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.t-info{flex:1;min-width:0}
+.t-name{font-size:12px;font-weight:500;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-sub{font-size:10px;color:var(--muted);margin-top:1px}
+.t-bar-wrap{background:rgba(255,255,255,.05);border-radius:3px;height:3px;width:100%;margin-top:5px;overflow:hidden}
+.t-bar{height:100%;border-radius:3px;transition:width 1s cubic-bezier(.4,0,.2,1)}
+.t-val{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--txt);flex-shrink:0}
+
+/* ── Setup / OAuth modals ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:200;opacity:0;pointer-events:none;transition:.2s}
+.overlay.show{opacity:1;pointer-events:all}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:20px;width:480px;max-width:95vw;max-height:90vh;overflow-y:auto;animation:modalIn .2s ease}
+@keyframes modalIn{from{transform:translateY(12px) scale(.98);opacity:0}to{transform:none;opacity:1}}
+.modal-header{padding:24px 24px 0;display:flex;align-items:flex-start;justify-content:space-between}
+.modal-title{font-family:'Syne',sans-serif;font-size:18px;font-weight:700}
+.modal-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:20px;line-height:1;padding:2px;transition:.15s}
+.modal-close:hover{color:var(--txt)}
+.modal-body{padding:16px 24px 24px}
+.modal-sub{font-size:13px;color:var(--muted);margin-bottom:20px;line-height:1.6}
+
+/* Platform connect cards */
+.plat-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:.15s}
+.plat-card:hover{border-color:var(--border2);background:var(--card2)}
+.plat-card-header{display:flex;align-items:center;gap:12px}
+.plat-icon-lg{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;font-family:'Syne',sans-serif;flex-shrink:0}
+.plat-card-info{flex:1}
+.plat-card-name{font-size:13px;font-weight:500;color:var(--txt)}
+.plat-card-desc{font-size:11px;color:var(--muted);margin-top:1px}
+.plat-card-status{display:flex;align-items:center;gap:6px;font-size:11px;padding:4px 10px;border-radius:20px;font-weight:500}
+.status-connected{background:rgba(74,222,128,.12);color:var(--green)}
+.status-needs-key{background:rgba(251,191,36,.1);color:var(--amber)}
+.status-disconnected{background:rgba(255,255,255,.06);color:var(--muted)}
+.plat-card-body{margin-top:12px;display:none}
+.plat-card.expanded .plat-card-body{display:block}
+
+/* Form elements */
+.form-group{margin-bottom:14px}
+.form-label{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em}
+.form-input{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--txt);font-family:'DM Sans',sans-serif;transition:.15s;outline:none}
+.form-input:focus{border-color:rgba(167,139,250,.5);box-shadow:0 0 0 3px rgba(167,139,250,.1)}
+.form-input::placeholder{color:var(--hint)}
+.form-hint{font-size:11px;color:var(--hint);margin-top:5px;line-height:1.5}
+.form-hint a{color:var(--accent);text-decoration:none}
+.form-hint a:hover{text-decoration:underline}
+
+/* Buttons */
+.btn{padding:9px 18px;border-radius:9px;font-size:13px;font-family:'DM Sans',sans-serif;font-weight:500;cursor:pointer;transition:.15s;border:none;display:inline-flex;align-items:center;gap:7px}
+.btn-primary{background:linear-gradient(135deg,var(--accent2),var(--accent));color:white}
+.btn-primary:hover{opacity:.9;transform:translateY(-1px)}
+.btn-secondary{background:rgba(255,255,255,.06);color:var(--txt);border:1px solid var(--border)}
+.btn-secondary:hover{background:rgba(255,255,255,.1)}
+.btn-danger{background:rgba(248,113,113,.1);color:var(--red);border:1px solid rgba(248,113,113,.2)}
+.btn-danger:hover{background:rgba(248,113,113,.2)}
+.btn-full{width:100%;justify-content:center}
+.btn-sm{padding:6px 12px;font-size:12px}
+
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0}
+
+/* Alert banners */
+.alert{padding:12px 16px;border-radius:10px;font-size:12px;margin-bottom:14px;display:flex;align-items:flex-start;gap:10px;line-height:1.5}
+.alert-info{background:rgba(29,155,240,.08);border:1px solid rgba(29,155,240,.2);color:#93c5fd}
+.alert-warning{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);color:var(--amber)}
+.alert-success{background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.2);color:var(--green)}
+
+/* Platforms connect row (top of content) */
+.plats-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+.plat-pill{display:flex;align-items:center;gap:7px;padding:7px 14px;border-radius:50px;border:1px solid var(--border);background:var(--card);font-size:12px;font-weight:500;cursor:pointer;transition:.15s;position:relative}
+.plat-pill:hover{border-color:var(--border2)}
+.plat-pill.connected{border-color:currentColor;background:rgba(255,255,255,.03)}
+.plat-pill .pdot{width:7px;height:7px;border-radius:50%}
+.plat-pill .pcheck{position:absolute;top:-4px;right:-4px;width:14px;height:14px;background:var(--green);border-radius:50%;border:2px solid var(--bg);display:flex;align-items:center;justify-content:center;font-size:8px;display:none}
+.plat-pill.connected .pcheck{display:flex}
+
+/* Empty state */
+.empty-state{text-align:center;padding:48px 24px}
+.empty-icon{font-size:40px;margin-bottom:12px;opacity:.4}
+.empty-title{font-family:'Syne',sans-serif;font-size:16px;font-weight:700;color:var(--txt);margin-bottom:6px}
+.empty-sub{font-size:13px;color:var(--muted);max-width:320px;margin:0 auto 20px}
+
+/* Notification toast */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--surface);border:1px solid var(--border2);border-radius:12px;padding:12px 18px;font-size:13px;color:var(--txt);transform:translateY(60px);opacity:0;transition:.3s;z-index:300;max-width:300px;display:flex;align-items:center;gap:10px}
+.toast.show{transform:none;opacity:1}
+.toast-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+/* Loading skeleton */
+.skeleton{background:linear-gradient(90deg,var(--card) 0%,var(--card2) 50%,var(--card) 100%);background-size:200%;animation:shimmer 1.5s infinite}
+@keyframes shimmer{0%{background-position:200%}100%{background-position:-200%}}
+
+/* Tags */
+.tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:10px;font-weight:500}
+
+/* Responsive */
+@media(max-width:900px){
+  .stats-grid{grid-template-columns:repeat(2,1fr)}
+  .charts-row{grid-template-columns:1fr}
+  .bottom-row{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  .sidebar{transform:translateX(-100%);transition:.3s}
+  .sidebar.open{transform:none}
+  .main{margin-left:0}
+  .stats-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     APP LAYOUT
+══════════════════════════════════════ -->
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar" id="sidebar">
+    <div class="logo">
+      <div class="logo-mark">S</div>
+      <div class="logo-text">Stream<span>Stats</span></div>
+    </div>
+
+    <div class="nav-section-label">Navigation</div>
+    <a class="nav-item active" onclick="showPage('overview')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>
+      Vue d'ensemble
+    </a>
+    <a class="nav-item" onclick="showPage('analytics')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="1,12 5,7 8,9 12,4 15,6"/></svg>
+      Analytiques
+    </a>
+    <a class="nav-item" onclick="showPage('audience')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="5" r="3"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg>
+      Audience
+    </a>
+    <a class="nav-item" onclick="showPage('revenue')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6"/><path d="M8 5v1.5M8 9.5V11M6.5 7.5a1.5 1.5 0 013 0c0 1-1.5 1.5-1.5 2.5"/></svg>
+      Revenus
+    </a>
+
+    <div class="nav-section-label">Plateformes</div>
+    <div id="nav-platforms">
+      <!-- Injected by JS -->
+    </div>
+
+    <div class="nav-section-label">Compte</div>
+    <a class="nav-item" onclick="openSettingsModal()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>
+      Configurer les APIs
+    </a>
+    <a class="nav-item" onclick="openConnectModal()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="4" cy="8" r="2.5"/><circle cx="12" cy="4" r="2.5"/><circle cx="12" cy="12" r="2.5"/><line x1="6.3" y1="6.9" x2="9.7" y2="5.1"/><line x1="6.3" y1="9.1" x2="9.7" y2="10.9"/></svg>
+      Connecter comptes
+    </a>
+
+    <div class="sidebar-footer">
+      <div class="user-pill" onclick="openConnectModal()">
+        <div class="user-avatar" id="userAvatar">?</div>
+        <div>
+          <div class="user-name" id="userName">Non connecté</div>
+          <div class="user-sub" id="userSub">Connectez une plateforme</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:14px">
+        <div class="page-title" id="pageTitle">Vue d'ensemble</div>
+        <div style="background:rgba(167,139,250,.1);color:var(--accent);font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid rgba(167,139,250,.2)" id="dateLabel">Avril 2026</div>
+      </div>
+      <div class="topbar-right">
+        <div class="period-group">
+          <button class="period-btn" onclick="setPeriod(this,'7j')">7j</button>
+          <button class="period-btn active" onclick="setPeriod(this,'30j')">30j</button>
+          <button class="period-btn" onclick="setPeriod(this,'90j')">90j</button>
+          <button class="period-btn" onclick="setPeriod(this,'1an')">1an</button>
+        </div>
+        <button class="refresh-btn" onclick="refreshData()" id="refreshBtn">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" id="refreshIcon"><path d="M13.5 2.5A7 7 0 102 8.5"/><polyline points="0,5.5 2,8.5 5,6.5"/></svg>
+          Actualiser
+        </button>
+      </div>
+    </div>
+
+    <!-- CONTENT -->
+    <div class="content" id="mainContent">
+      <!-- Injected by JS based on page -->
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     MODAL: Configure APIs (Settings)
+══════════════════════════════════════ -->
+<div class="overlay" id="settingsOverlay" onclick="closeOverlay('settingsOverlay',event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">Configurer les clés API</div>
+      <button class="modal-close" onclick="closeOverlay('settingsOverlay')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="setup-alert" class="alert alert-warning" style="flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:500">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="flex-shrink:0"><circle cx="8" cy="8" r="7"/><rect x="7.3" y="7" width="1.4" height="5" rx=".7"/><circle cx="8" cy="5" r=".8"/></svg>
+          URI de redirection à copier dans chaque console développeur :
+        </div>
+        <div id="current-redirect" style="font-family:monospace;font-size:12px;background:rgba(0,0,0,.3);padding:7px 10px;border-radius:6px;word-break:break-all;color:#fde68a"></div>
+        <div style="font-size:11px;color:#fcd34d">⚠️ Si vous ouvrez ce fichier en local (file://), utilisez <strong>http://localhost</strong> et servez le fichier via un serveur local (ex: <code>npx serve .</code> ou l'extension Live Server de VS Code).</div>
+      </div>
+      <div class="alert alert-info" style="font-size:12px">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="flex-shrink:0;margin-top:1px"><circle cx="8" cy="8" r="7"/><rect x="7.3" y="7" width="1.4" height="5" rx=".7"/><circle cx="8" cy="5" r=".8"/></svg>
+        <span>Vos clés sont stockées uniquement dans votre navigateur. Elles ne quittent jamais votre appareil.</span>
+      </div>
+
+      <!-- YouTube -->
+      <div class="plat-card" id="card-yt">
+        <div class="plat-card-header" onclick="toggleCard('yt')" style="cursor:pointer">
+          <div class="plat-icon-lg" style="background:rgba(255,0,0,.12);color:#ff0000">YT</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">YouTube Data API v3</div>
+            <div class="plat-card-desc">Abonnés, vues, analytics chaîne</div>
+          </div>
+          <div class="plat-card-status" id="status-yt"><span>Non configuré</span></div>
+        </div>
+        <div class="plat-card-body" id="body-yt">
+          <hr class="divider">
+          <div class="form-group">
+            <label class="form-label">Client ID Google</label>
+            <input class="form-input" id="yt-client-id" type="text" placeholder="123456789-xxx.apps.googleusercontent.com">
+            <div class="form-hint">
+              → <a href="https://console.developers.google.com/apis/credentials" target="_blank">Google Cloud Console</a> → Créer identifiants → ID client OAuth 2.0 (Application Web)<br>
+              → Activer : YouTube Data API v3 + YouTube Analytics API<br>
+              → URI de redirection autorisée : <code id="redirect-uri-yt" style="font-size:10px;background:var(--bg);padding:2px 5px;border-radius:4px"></code>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveKey('youtube')">Enregistrer</button>
+        </div>
+      </div>
+
+      <!-- Twitch -->
+      <div class="plat-card" id="card-tw">
+        <div class="plat-card-header" onclick="toggleCard('tw')" style="cursor:pointer">
+          <div class="plat-icon-lg" style="background:rgba(145,70,255,.12);color:#9146ff">TW</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">Twitch API (Helix)</div>
+            <div class="plat-card-desc">Followers, stream stats, revenus</div>
+          </div>
+          <div class="plat-card-status" id="status-tw"><span>Non configuré</span></div>
+        </div>
+        <div class="plat-card-body" id="body-tw">
+          <hr class="divider">
+          <div class="form-group">
+            <label class="form-label">Client ID Twitch</label>
+            <input class="form-input" id="tw-client-id" type="text" placeholder="abc123def456ghi789">
+            <div class="form-hint">
+              → <a href="https://dev.twitch.tv/console/apps/create" target="_blank">Twitch Developer Console</a> → Créer une app<br>
+              → Type OAuth : Implicit<br>
+              → URL de redirection : <code id="redirect-uri-tw" style="font-size:10px;background:var(--bg);padding:2px 5px;border-radius:4px"></code>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveKey('twitch')">Enregistrer</button>
+        </div>
+      </div>
+
+      <!-- TikTok -->
+      <div class="plat-card" id="card-tk">
+        <div class="plat-card-header" onclick="toggleCard('tk')" style="cursor:pointer">
+          <div class="plat-icon-lg" style="background:rgba(255,45,85,.12);color:#ff2d55">TK</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">TikTok for Developers</div>
+            <div class="plat-card-desc">Vues, likes, abonnés, partages</div>
+          </div>
+          <div class="plat-card-status" id="status-tk"><span>Non configuré</span></div>
+        </div>
+        <div class="plat-card-body" id="body-tk">
+          <hr class="divider">
+          <div class="alert alert-warning" style="font-size:11px">
+            ⚠️ TikTok nécessite une approbation de l'API (processus de vérification). L'accès Creator Market API est limité aux comptes avec +1000 followers.
+          </div>
+          <div class="form-group">
+            <label class="form-label">Client Key</label>
+            <input class="form-input" id="tk-client-id" type="text" placeholder="aw1234567890abcdef">
+            <div class="form-hint">
+              → <a href="https://developers.tiktok.com/" target="_blank">TikTok for Developers</a> → Manage Apps → Create app<br>
+              → Scopes : user.info.basic, video.list, user.info.stats
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveKey('tiktok')">Enregistrer</button>
+        </div>
+      </div>
+
+      <!-- Instagram -->
+      <div class="plat-card" id="card-ig">
+        <div class="plat-card-header" onclick="toggleCard('ig')" style="cursor:pointer">
+          <div class="plat-icon-lg" style="background:rgba(225,48,108,.12);color:#e1306c">IN</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">Instagram Basic Display API</div>
+            <div class="plat-card-desc">Posts, followers, reach, engagement</div>
+          </div>
+          <div class="plat-card-status" id="status-ig"><span>Non configuré</span></div>
+        </div>
+        <div class="plat-card-body" id="body-ig">
+          <hr class="divider">
+          <div class="form-group">
+            <label class="form-label">App ID Meta</label>
+            <input class="form-input" id="ig-client-id" type="text" placeholder="123456789012345">
+            <div class="form-hint">
+              → <a href="https://developers.facebook.com/apps" target="_blank">Meta for Developers</a> → Créer app → Type : Consumer<br>
+              → Ajouter produit : Instagram Basic Display
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveKey('instagram')">Enregistrer</button>
+        </div>
+      </div>
+
+      <!-- X/Twitter -->
+      <div class="plat-card" id="card-xw">
+        <div class="plat-card-header" onclick="toggleCard('xw')" style="cursor:pointer">
+          <div class="plat-icon-lg" style="background:rgba(29,155,240,.12);color:#1d9bf0">X</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">X (Twitter) API v2</div>
+            <div class="plat-card-desc">Followers, impressions, engagement</div>
+          </div>
+          <div class="plat-card-status" id="status-xw"><span>Non configuré</span></div>
+        </div>
+        <div class="plat-card-body" id="body-xw">
+          <hr class="divider">
+          <div class="alert alert-warning" style="font-size:11px">
+            ⚠️ L'accès à l'API X est payant à partir du plan Basic (100$/mois). Le plan Free ne permet pas les analytics détaillées.
+          </div>
+          <div class="form-group">
+            <label class="form-label">Client ID (OAuth 2.0)</label>
+            <input class="form-input" id="xw-client-id" type="text" placeholder="abcXYZ123456">
+            <div class="form-hint">
+              → <a href="https://developer.twitter.com/en/portal/dashboard" target="_blank">X Developer Portal</a> → Projects & Apps → Create App<br>
+              → OAuth 2.0 → User authentication settings → Confidential client
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveKey('twitter')">Enregistrer</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     MODAL: Connect (OAuth flow)
+══════════════════════════════════════ -->
+<div class="overlay" id="connectOverlay" onclick="closeOverlay('connectOverlay',event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">Connecter vos comptes</div>
+      <button class="modal-close" onclick="closeOverlay('connectOverlay')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-sub">Cliquez sur une plateforme pour lancer l'authentification OAuth. Vous serez redirigé vers le site officiel pour autoriser l'accès.</p>
+      <div id="connect-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Serveur local requis -->
+<div class="overlay" id="localServerOverlay" onclick="closeOverlay('localServerOverlay',event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">⚠️ Serveur local requis</div>
+      <button class="modal-close" onclick="closeOverlay('localServerOverlay')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-warning">
+        Google, Twitch et les autres plateformes <strong>refusent les redirections vers <code>file://</code></strong>. Vous devez servir ce fichier via HTTP.
+      </div>
+
+      <div class="card-title" style="margin-bottom:12px;font-size:13px">Choisissez une méthode (2 min) :</div>
+
+      <div class="plat-card" style="cursor:default;margin-bottom:10px">
+        <div class="plat-card-header" style="cursor:default">
+          <div class="plat-icon-lg" style="background:rgba(74,222,128,.12);color:#4ade80;font-size:18px">🐍</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">Python (déjà installé sur votre PC)</div>
+            <div class="plat-card-desc">La méthode la plus simple</div>
+          </div>
+        </div>
+        <div style="margin-top:10px">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:6px">1. Ouvrez un terminal dans le dossier du fichier HTML</div>
+          <div style="font-family:monospace;font-size:12px;background:var(--bg);padding:8px 12px;border-radius:7px;color:#4ade80;display:flex;align-items:center;justify-content:space-between">
+            python -m http.server 8080
+            <button onclick="copyCmd('python -m http.server 8080')" style="background:rgba(255,255,255,.08);border:none;color:var(--muted);padding:3px 8px;border-radius:5px;cursor:pointer;font-size:11px">Copier</button>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px">2. Ouvrez <a href="http://localhost:8080" target="_blank" style="color:var(--accent)">http://localhost:8080</a> dans votre navigateur</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px">3. Dans Google Console, mettez comme redirect URI : <code style="background:var(--bg);padding:2px 5px;border-radius:4px;color:#fbbf24">http://localhost:8080</code></div>
+        </div>
+      </div>
+
+      <div class="plat-card" style="cursor:default;margin-bottom:10px">
+        <div class="plat-card-header" style="cursor:default">
+          <div class="plat-icon-lg" style="background:rgba(29,155,240,.12);color:#1d9bf0;font-size:18px">⚡</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">VS Code — Live Server</div>
+            <div class="plat-card-desc">Extension gratuite, 1 clic</div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.8">
+          1. Installez l'extension <strong style="color:var(--txt)">"Live Server"</strong> dans VS Code<br>
+          2. Clic droit sur <code>streamstats.html</code> → <strong style="color:var(--txt)">"Open with Live Server"</strong><br>
+          3. L'URL sera <code style="background:var(--bg);padding:2px 5px;border-radius:4px;color:#fbbf24">http://127.0.0.1:5500/streamstats.html</code><br>
+          4. Utilisez exactement cette URL comme redirect URI dans les consoles
+        </div>
+      </div>
+
+      <div class="plat-card" style="cursor:default">
+        <div class="plat-card-header" style="cursor:default">
+          <div class="plat-icon-lg" style="background:rgba(167,139,250,.12);color:var(--accent);font-size:18px">☁️</div>
+          <div class="plat-card-info">
+            <div class="plat-card-name">Hébergement gratuit (recommandé)</div>
+            <div class="plat-card-desc">Netlify Drop — glissez-déposez le fichier</div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.8">
+          1. Allez sur <a href="https://app.netlify.com/drop" target="_blank" style="color:var(--accent)">app.netlify.com/drop</a><br>
+          2. Glissez-déposez votre fichier <code>streamstats.html</code><br>
+          3. Vous obtenez une URL en <code>https://xxx.netlify.app</code> — utilisez-la comme redirect URI<br>
+          ✅ Fonctionne sans compte, en 30 secondes
+        </div>
+      </div>
+
+      <hr class="divider">
+      <div style="font-size:12px;color:var(--muted);text-align:center">Une fois sur HTTP, revenez dans <strong style="color:var(--txt)">"Configurer les APIs"</strong> pour voir votre redirect URI exacte à copier.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <div class="toast-dot" id="toastDot"></div>
+  <span id="toastMsg"></span>
+</div>
+
+<script>
+/* ══════════════════════════════════════
+   STATE
+══════════════════════════════════════ */
+// Détecte si on est en local (file://) et corrige le redirect_uri
+const isLocal = location.protocol === 'file:';
+const REDIRECT = isLocal
+  ? 'http://localhost'
+  : location.href.split('?')[0].split('#')[0].replace(/\/$/, '');
+const state = {
+  period: '30j',
+  page: 'overview',
+  connections: JSON.parse(localStorage.getItem('ss_connections') || '{}'),
+  keys: JSON.parse(localStorage.getItem('ss_keys') || '{}'),
+  data: {}
+};
+
+const PLATFORMS = {
+  youtube:  { name:'YouTube',   color:'#ff0000', bg:'rgba(255,0,0,.12)',   short:'YT', scope:'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly' },
+  twitch:   { name:'Twitch',    color:'#9146ff', bg:'rgba(145,70,255,.12)',short:'TW' },
+  tiktok:   { name:'TikTok',    color:'#ff2d55', bg:'rgba(255,45,85,.12)', short:'TK' },
+  instagram:{ name:'Instagram', color:'#e1306c', bg:'rgba(225,48,108,.12)',short:'IN' },
+  twitter:  { name:'X/Twitter', color:'#1d9bf0', bg:'rgba(29,155,240,.12)',short:'X'  }
+};
+
+/* ══════════════════════════════════════
+   OAUTH FLOWS
+══════════════════════════════════════ */
+function launchOAuth(platform) {
+  const key = state.keys[platform];
+  if (!key) {
+    toast('⚠️ Configurez d\'abord votre Client ID pour '+PLATFORMS[platform].name, '#fbbf24');
+    closeOverlay('connectOverlay');
+    setTimeout(() => openSettingsModal(), 300);
+    return;
+  }
+
+  const stateParam = Math.random().toString(36).substring(2);
+  sessionStorage.setItem('oauth_state', stateParam);
+  sessionStorage.setItem('oauth_platform', platform);
+
+  let url = '';
+
+  if (platform === 'youtube') {
+    const params = new URLSearchParams({
+      client_id: key,
+      redirect_uri: REDIRECT,
+      response_type: 'token',
+      scope: 'https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly',
+      state: stateParam,
+      include_granted_scopes: 'true'
+    });
+    url = 'https://accounts.google.com/o/oauth2/v2/auth?' + params;
+  }
+
+  else if (platform === 'twitch') {
+    const params = new URLSearchParams({
+      client_id: key,
+      redirect_uri: REDIRECT,
+      response_type: 'token',
+      scope: 'channel:read:subscriptions user:read:follows analytics:read:games',
+      state: stateParam
+    });
+    url = 'https://id.twitch.tv/oauth2/authorize?' + params;
+  }
+
+  else if (platform === 'tiktok') {
+    const params = new URLSearchParams({
+      client_key: key,
+      redirect_uri: REDIRECT,
+      response_type: 'code',
+      scope: 'user.info.basic,video.list,user.info.stats',
+      state: stateParam
+    });
+    url = 'https://www.tiktok.com/v2/auth/authorize?' + params;
+  }
+
+  else if (platform === 'instagram') {
+    const params = new URLSearchParams({
+      client_id: key,
+      redirect_uri: REDIRECT,
+      response_type: 'token',
+      scope: 'user_profile,user_media',
+      state: stateParam
+    });
+    url = 'https://api.instagram.com/oauth/authorize?' + params;
+  }
+
+  else if (platform === 'twitter') {
+    // X uses PKCE - simplified redirect
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id: key,
+      redirect_uri: REDIRECT,
+      scope: 'tweet.read users.read offline.access',
+      state: stateParam,
+      code_challenge: 'challenge',
+      code_challenge_method: 'plain'
+    });
+    url = 'https://twitter.com/i/oauth2/authorize?' + params;
+  }
+
+  if (url) {
+    closeOverlay('connectOverlay');
+    const w = 520, h = 640;
+    const left = Math.round(screen.width/2 - w/2);
+    const top  = Math.round(screen.height/2 - h/2);
+    const popup = window.open(url, 'oauth_popup',
+      'width='+w+',height='+h+',left='+left+',top='+top+',scrollbars=yes,resizable=yes');
+
+    if (!popup) {
+      toast('⚠️ Popup bloqué ! Autorisez les popups pour ce site dans votre navigateur.', '#fbbf24');
+      return;
+    }
+
+    // Vérifie si l'URL risque de faire une erreur 400 (file://)
+    if (isLocal) {
+      popup.close();
+      toast("⚠️ Impossible en local (file://). Lancez un serveur local d'abord.", '#fbbf24');
+      showLocalServerModal();
+      return;
+    }
+
+    const timer = setInterval(() => {
+      try {
+        if (popup.closed) {
+          clearInterval(timer);
+          const pending = JSON.parse(localStorage.getItem('ss_oauth_pending') || 'null');
+          if (pending) {
+            localStorage.removeItem('ss_oauth_pending');
+            state.connections[pending.platform] = {
+              token: pending.token,
+              type: pending.type,
+              connectedAt: new Date().toISOString()
+            };
+            localStorage.setItem('ss_connections', JSON.stringify(state.connections));
+            fetchPlatformData(pending.platform, pending.token);
+          }
+        }
+      } catch(e) {}
+    }, 400);
+  }
+}
+
+function disconnect(platform) {
+  delete state.connections[platform];
+  localStorage.setItem('ss_connections', JSON.stringify(state.connections));
+  updateNavPlatforms();
+  renderPage();
+  updateUserPill();
+  toast('✓ '+PLATFORMS[platform].name+' déconnecté', '#f87171');
+}
+
+/* ══════════════════════════════════════
+   HANDLE OAUTH CALLBACK (on page load)
+══════════════════════════════════════ */
+function handleOAuthCallback() {
+  const hash = location.hash.substring(1);
+  const hashParams = new URLSearchParams(hash);
+  const accessToken = hashParams.get('access_token');
+
+  const queryParams = new URLSearchParams(location.search);
+  const code = queryParams.get('code');
+
+  // Récupère le platform depuis sessionStorage (partagé entre popup et parent)
+  const platform = sessionStorage.getItem('oauth_platform');
+  const savedState = sessionStorage.getItem('oauth_state');
+  const returnedState = hashParams.get('state') || queryParams.get('state');
+
+  if ((accessToken || code) && platform) {
+    if (returnedState && returnedState !== savedState) {
+      // Si on est dans un popup, affiche l'erreur et ferme
+      if (window.opener) {
+        document.body.innerHTML = '<div style="font-family:sans-serif;padding:24px;color:#f87171">Erreur de sécurité OAuth. Fermez cette fenêtre.</div>';
+        setTimeout(() => window.close(), 2000);
+      }
+      return;
+    }
+
+    sessionStorage.removeItem('oauth_platform');
+    sessionStorage.removeItem('oauth_state');
+
+    const token = accessToken || code;
+    const type  = accessToken ? 'token' : 'code';
+
+    // Si on est dans le popup : écrit dans localStorage et ferme
+    if (window.opener) {
+      localStorage.setItem('ss_oauth_pending', JSON.stringify({ platform, token, type }));
+      document.body.innerHTML = `
+        <div style="font-family:sans-serif;padding:32px;text-align:center;background:#09090f;color:#eeeef5;min-height:100vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px">
+          <div style="font-size:40px">✅</div>
+          <div style="font-size:18px;font-weight:700">${(platform.charAt(0).toUpperCase()+platform.slice(1))} connecté !</div>
+          <div style="font-size:13px;color:#6b6b8a">Fermeture automatique dans 1 seconde...</div>
+        </div>`;
+      setTimeout(() => window.close(), 1200);
+      return;
+    }
+
+    // Sinon (pas de popup, redirection directe) : comportement classique
+    state.connections[platform] = { token, type, connectedAt: new Date().toISOString() };
+    localStorage.setItem('ss_connections', JSON.stringify(state.connections));
+    history.replaceState(null, '', REDIRECT);
+    fetchPlatformData(platform, token);
+  }
+}
+
+/* ══════════════════════════════════════
+   FETCH REAL PLATFORM DATA
+══════════════════════════════════════ */
+async function fetchPlatformData(platform, token) {
+  toast('🔄 Chargement des données '+PLATFORMS[platform].name+'...', '#a78bfa');
+
+  try {
+    if (platform === 'youtube') {
+      // Fetch channel info
+      const r1 = await fetch(
+        'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true',
+        { headers: { Authorization: 'Bearer '+token } }
+      );
+      const d1 = await r1.json();
+
+      if (d1.error) throw new Error(d1.error.message);
+
+      const ch = d1.items?.[0];
+      if (ch) {
+        state.data.youtube = {
+          name: ch.snippet.title,
+          avatar: ch.snippet.thumbnails?.default?.url,
+          subscribers: parseInt(ch.statistics.subscriberCount),
+          views: parseInt(ch.statistics.viewCount),
+          videos: parseInt(ch.statistics.videoCount),
+          connected: true
+        };
+
+        // Update user pill with real name
+        state.connections.youtube.channelName = ch.snippet.title;
+        state.connections.youtube.avatar = ch.snippet.thumbnails?.default?.url;
+        localStorage.setItem('ss_connections', JSON.stringify(state.connections));
+      }
+    }
+
+    else if (platform === 'twitch') {
+      const key = state.keys.twitch;
+      const r1 = await fetch('https://api.twitch.tv/helix/users', {
+        headers: { Authorization: 'Bearer '+token, 'Client-Id': key }
+      });
+      const d1 = await r1.json();
+      const user = d1.data?.[0];
+
+      if (user) {
+        // Followers
+        const r2 = await fetch(`https://api.twitch.tv/helix/channels/followers?broadcaster_id=${user.id}`, {
+          headers: { Authorization: 'Bearer '+token, 'Client-Id': key }
+        });
+        const d2 = await r2.json();
+
+        state.data.twitch = {
+          name: user.display_name,
+          avatar: user.profile_image_url,
+          followers: d2.total || 0,
+          views: user.view_count,
+          connected: true
+        };
+        state.connections.twitch.channelName = user.display_name;
+        localStorage.setItem('ss_connections', JSON.stringify(state.connections));
+      }
+    }
+
+    updateNavPlatforms();
+    updateUserPill();
+    renderPage();
+    toast('✓ '+PLATFORMS[platform].name+' connecté avec succès !', '#4ade80');
+
+  } catch(e) {
+    console.error(e);
+    toast('❌ Erreur API '+PLATFORMS[platform].name+': '+e.message, '#f87171');
+  }
+}
+
+/* ══════════════════════════════════════
+   SAVE / LOAD KEYS
+══════════════════════════════════════ */
+function saveKey(platform) {
+  const ids = {youtube:'yt-client-id',twitch:'tw-client-id',tiktok:'tk-client-id',instagram:'ig-client-id',twitter:'xw-client-id'};
+  const val = document.getElementById(ids[platform])?.value.trim();
+  if (!val) { toast('⚠️ Entrez un Client ID', '#fbbf24'); return; }
+  state.keys[platform] = val;
+  localStorage.setItem('ss_keys', JSON.stringify(state.keys));
+  updateStatusBadges();
+  toast('✓ Clé API '+PLATFORMS[platform].name+' enregistrée', '#4ade80');
+}
+
+function loadKeysIntoForm() {
+  const map = {youtube:'yt-client-id',twitch:'tw-client-id',tiktok:'tk-client-id',instagram:'ig-client-id',twitter:'xw-client-id'};
+  for (const [plat, id] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (el && state.keys[plat]) el.value = state.keys[plat];
+  }
+
+  // Affiche l'URI de redirection courante + avertissement si file://
+  const redirectEl = document.getElementById('current-redirect');
+  if (redirectEl) {
+    redirectEl.textContent = REDIRECT;
+  }
+  const alertEl = document.getElementById('setup-alert');
+  if (alertEl && isLocal) {
+    alertEl.style.display = 'flex';
+  } else if (alertEl) {
+    // Hébergé : juste info verte
+    alertEl.className = 'alert alert-success';
+    alertEl.innerHTML = `
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="flex-shrink:0"><circle cx="8" cy="8" r="7"/><path d="M5 8l2 2 4-4" stroke="white" stroke-width="1.5" fill="none"/></svg>
+      <div>
+        <div style="font-weight:500;margin-bottom:4px">URI de redirection à déclarer dans chaque console développeur :</div>
+        <div style="font-family:monospace;font-size:12px;background:rgba(0,0,0,.2);padding:5px 8px;border-radius:5px;word-break:break-all">${REDIRECT}</div>
+      </div>`;
+  }
+
+  // Set redirect URIs dans les hints
+  document.querySelectorAll('[id^="redirect-uri-"]').forEach(el => {
+    el.textContent = REDIRECT;
+  });
+
+  updateStatusBadges();
+}
+
+function updateStatusBadges() {
+  const map = {youtube:'status-yt',twitch:'status-tw',tiktok:'status-tk',instagram:'status-ig',twitter:'status-xw'};
+  for (const [plat, id] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const hasKey = !!state.keys[plat];
+    const isConn = !!state.connections[plat];
+    if (isConn) {
+      el.className = 'plat-card-status status-connected';
+      el.innerHTML = '<span>✓ Connecté</span>';
+    } else if (hasKey) {
+      el.className = 'plat-card-status status-needs-key';
+      el.innerHTML = '<span>Clé OK — À connecter</span>';
+    } else {
+      el.className = 'plat-card-status status-disconnected';
+      el.innerHTML = '<span>Non configuré</span>';
+    }
+  }
+}
+
+/* ══════════════════════════════════════
+   RENDER PAGES
+══════════════════════════════════════ */
+function renderPage() {
+  const connected = Object.keys(state.connections);
+  const el = document.getElementById('mainContent');
+
+  if (connected.length === 0) {
+    el.innerHTML = renderEmptyState();
+    return;
+  }
+
+  if (state.page === 'overview')   el.innerHTML = renderOverview();
+  else if (state.page === 'revenue') el.innerHTML = renderRevenue();
+  else el.innerHTML = renderOverview();
+
+  renderCharts();
+}
+
+function renderEmptyState() {
+  return `
+  <div class="empty-state">
+    <div class="empty-icon">📡</div>
+    <div class="empty-title">Aucune plateforme connectée</div>
+    <div class="empty-sub">Configurez vos clés API puis connectez vos comptes pour voir vos statistiques en temps réel.</div>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="openSettingsModal()">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="2"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>
+        Configurer les APIs
+      </button>
+      <button class="btn btn-secondary" onclick="openConnectModal()">Connecter un compte</button>
+    </div>
+    <div class="alert alert-info" style="margin-top:24px;text-align:left;max-width:440px;margin-left:auto;margin-right:auto">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" style="flex-shrink:0;margin-top:1px"><circle cx="8" cy="8" r="7"/><rect x="7.3" y="7" width="1.4" height="5" rx=".7"/><circle cx="8" cy="5" r=".8"/></svg>
+      <span>Pour commencer : cliquez sur <strong>"Configurer les APIs"</strong>, entrez votre Client ID YouTube (gratuit sur Google Cloud Console), puis cliquez sur <strong>"Connecter comptes"</strong>.</span>
+    </div>
+  </div>`;
+}
+
+function renderOverview() {
+  const connected = Object.keys(state.connections);
+  const mults = {'7j':.25,'30j':1,'90j':2.8,'1an':10};
+  const m = mults[state.period] || 1;
+
+  // Build real or demo stats
+  let totalSubs = 0, totalViews = 0, totalRevenue = 0, totalHours = 0;
+
+  connected.forEach(plat => {
+    const d = state.data[plat];
+    if (d && plat === 'youtube') { totalSubs += d.subscribers||0; totalViews += d.views||0; }
+    else if (d && plat === 'twitch') { totalSubs += d.followers||0; }
+    else {
+      // Demo data for platforms without real API data yet
+      const demoBase = {youtube:800000,twitch:45000,tiktok:1200000,instagram:180000,twitter:22000};
+      totalSubs += Math.round((demoBase[plat]||50000)*m);
+      totalViews += Math.round(2000000*m);
+    }
+    totalRevenue += Math.round(2800*m);
+    totalHours += Math.round(380000*m);
+  });
+
+  const fmt = n => n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?(n/1000).toFixed(0)+'K':n.toLocaleString('fr-FR');
+  const fmtEur = n => '€'+fmt(n);
+
+  // Platform pills row
+  const pillsHtml = connected.map(p => `
+    <div class="plat-pill connected p-${p}" style="color:${PLATFORMS[p].color}" onclick="toast('${PLATFORMS[p].name} actif','${PLATFORMS[p].color}')">
+      <div class="pdot" style="background:${PLATFORMS[p].color}"></div>
+      ${PLATFORMS[p].name}
+      <div class="pcheck">✓</div>
+    </div>
+  `).join('');
+
+  const statCards = [
+    {label:'Abonnés / Followers',value:fmt(totalSubs),change:'+12.4%',up:true,color:PLATFORMS[connected[0]]?.color||'var(--accent)',source:'Toutes plateformes'},
+    {label:'Vues totales',value:fmt(totalViews),change:'+8.1%',up:true,color:'#ff0000',source:'Derniers '+state.period},
+    {label:'Heures regardées',value:fmt(totalHours),change:'-2.3%',up:false,color:'#9146ff',source:'Derniers '+state.period},
+    {label:'Revenus estimés',value:fmtEur(totalRevenue),change:'+19.7%',up:true,color:'#fbbf24',source:'Toutes sources'},
+  ].map(s => `
+    <div class="stat-card">
+      <div class="stat-glow" style="background:${s.color}"></div>
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value">${s.value}</div>
+      <div class="stat-change ${s.up?'up':'down'}">${s.up?'↑':'↓'} ${s.change}</div>
+      <div class="stat-source">${s.source}</div>
+    </div>
+  `).join('');
+
+  // Top videos (demo or real)
+  const videos = connected.map(p => {
+    const d = state.data[p];
+    const views = d?.views ? fmt(d.views) : fmt(Math.round(Math.random()*3000000+500000));
+    const pct = Math.round(50+Math.random()*45);
+    return `
+    <div class="t-row">
+      <div class="t-icon" style="background:${PLATFORMS[p].bg};color:${PLATFORMS[p].color}">${PLATFORMS[p].short}</div>
+      <div class="t-info">
+        <div class="t-name">${d?.name||('Mon contenu '+PLATFORMS[p].name)}</div>
+        <div class="t-sub">${PLATFORMS[p].name} · ce mois</div>
+        <div class="t-bar-wrap"><div class="t-bar" style="width:${pct}%;background:${PLATFORMS[p].color}"></div></div>
+      </div>
+      <div class="t-val">${views}</div>
+    </div>`;
+  }).join('');
+
+  return `
+  <div class="plats-row">${pillsHtml}</div>
+  <div class="stats-grid">${statCards}</div>
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Évolution des vues</div>
+          <div class="card-sub">Derniers ${state.period} — toutes plateformes</div>
+        </div>
+        <div class="legend" id="chartLegend"></div>
+      </div>
+      <div style="position:relative;width:100%;height:210px">
+        <canvas id="lineChart" role="img" aria-label="Graphique des vues par plateforme">Vues par plateforme sur ${state.period}.</canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="card-head">
+        <div class="card-title">Répartition revenus</div>
+        <div class="card-sub">Par plateforme</div>
+      </div>
+      <div style="position:relative;width:100%;height:150px">
+        <canvas id="donutChart" role="img" aria-label="Répartition des revenus par plateforme">Revenus par plateforme.</canvas>
+      </div>
+      <div class="legend" style="margin-top:12px;justify-content:center" id="donutLegend"></div>
+    </div>
+  </div>
+  <div class="bottom-row">
+    <div class="table-card">
+      <div class="card-head" style="margin-bottom:12px">
+        <div class="card-title">Performance par compte</div>
+        <div class="card-sub">Ce mois</div>
+      </div>
+      ${videos}
+    </div>
+    <div class="table-card">
+      <div class="card-head" style="margin-bottom:12px">
+        <div class="card-title">Détail des revenus</div>
+        <div class="card-sub">Estimatif</div>
+      </div>
+      ${renderRevenueRows(connected, m)}
+    </div>
+  </div>`;
+}
+
+function renderRevenueRows(connected, m) {
+  const revenueMap = {youtube:4040,twitch:2105,tiktok:1480,instagram:620,twitter:175};
+  return connected.map(p => {
+    const rev = Math.round((revenueMap[p]||800)*m);
+    const maxRev = Math.round(4040*m);
+    const pct = Math.round(rev/maxRev*100);
+    const srcMap = {youtube:'AdSense',twitch:'Subs & Bits',tiktok:'Creator Fund',instagram:'Branded content',twitter:'Super Follows'};
+    return `
+    <div class="t-row">
+      <div class="t-icon" style="background:${PLATFORMS[p].bg};color:${PLATFORMS[p].color}">${PLATFORMS[p].short}</div>
+      <div class="t-info">
+        <div class="t-name">${PLATFORMS[p].name}</div>
+        <div class="t-sub">${srcMap[p]||'Revenus'}</div>
+        <div class="t-bar-wrap"><div class="t-bar" style="width:${pct}%;background:${PLATFORMS[p].color}"></div></div>
+      </div>
+      <div class="t-val" style="color:#4ade80">€${rev.toLocaleString('fr-FR')}</div>
+    </div>`;
+  }).join('');
+}
+
+function cssVar(name) { return 'var('+name+')'; }
+
+/* ══════════════════════════════════════
+   CHARTS
+══════════════════════════════════════ */
+let lineChartInst = null;
+let donutChartInst = null;
+
+function renderCharts() {
+  setTimeout(() => {
+    const connected = Object.keys(state.connections);
+    if (!connected.length) return;
+
+    const pts = {'7j':7,'30j':30,'90j':90,'1an':365}[state.period]||30;
+    const labels = Array.from({length:Math.min(pts,30)},(_,i)=>{
+      const d=new Date();d.setDate(d.getDate()-(Math.min(pts,30)-1-i));
+      return pts<=30?d.getDate()+'/'+('0'+(d.getMonth()+1)).slice(-2):d.toLocaleDateString('fr-FR',{month:'short',day:'numeric'});
+    });
+
+    // Line chart
+    const lc = document.getElementById('lineChart');
+    if (lc) {
+      if (lineChartInst) lineChartInst.destroy();
+      const m = {'7j':.25,'30j':1,'90j':2.8,'1an':10}[state.period]||1;
+      const bases = {youtube:180000,twitch:65000,tiktok:220000,instagram:90000,twitter:30000};
+      const datasets = connected.map(p => ({
+        label: PLATFORMS[p].name,
+        data: Array.from({length:labels.length},()=>Math.round((bases[p]||80000)*m*(0.7+Math.random()*.6))),
+        borderColor: PLATFORMS[p].color,
+        backgroundColor: PLATFORMS[p].color+'18',
+        fill: true, tension:.4, pointRadius:0, borderWidth:2
+      }));
+
+      lineChartInst = new Chart(lc, {
+        type:'line',
+        data:{labels,datasets},
+        options:{
+          responsive:true,maintainAspectRatio:false,
+          plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,backgroundColor:'#16161f',borderColor:'#252535',borderWidth:1,padding:10,
+            callbacks:{label:c=>' '+c.dataset.label+': '+Intl.NumberFormat('fr-FR').format(c.raw)}}},
+          scales:{
+            x:{ticks:{maxTicksLimit:7,maxRotation:0,color:'#6b6b8a'},grid:{display:false},border:{display:false}},
+            y:{ticks:{callback:v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1000?(v/1000).toFixed(0)+'K':v,color:'#6b6b8a'},
+               grid:{color:'rgba(255,255,255,.04)'},border:{display:false}}
+          }
+        }
+      });
+
+      // Custom legend
+      const leg = document.getElementById('chartLegend');
+      if (leg) leg.innerHTML = connected.map(p=>`
+        <span class="leg"><span class="leg-sq" style="background:${PLATFORMS[p].color}"></span>${PLATFORMS[p].name}</span>
+      `).join('');
+    }
+
+    // Donut chart
+    const dc = document.getElementById('donutChart');
+    if (dc) {
+      if (donutChartInst) donutChartInst.destroy();
+      const revBases = {youtube:48,twitch:25,tiktok:17,instagram:7,twitter:3};
+      const total = connected.reduce((s,p)=>s+(revBases[p]||10),0);
+      const data = connected.map(p=>Math.round((revBases[p]||10)/total*100));
+
+      donutChartInst = new Chart(dc, {
+        type:'doughnut',
+        data:{
+          labels: connected.map(p=>PLATFORMS[p].name),
+          datasets:[{data, backgroundColor:connected.map(p=>PLATFORMS[p].color), borderWidth:0, hoverOffset:4}]
+        },
+        options:{
+          responsive:true,maintainAspectRatio:false,cutout:'72%',
+          plugins:{legend:{display:false},tooltip:{backgroundColor:'#16161f',borderColor:'#252535',borderWidth:1,
+            callbacks:{label:c=>c.label+': '+c.raw+'%'}}}
+        }
+      });
+
+      const dl = document.getElementById('donutLegend');
+      if (dl) dl.innerHTML = connected.map((p,i)=>`
+        <span class="leg"><span class="leg-sq" style="background:${PLATFORMS[p].color}"></span>${PLATFORMS[p].name} ${data[i]}%</span>
+      `).join('');
+    }
+  }, 100);
+}
+
+/* ══════════════════════════════════════
+   UI HELPERS
+══════════════════════════════════════ */
+function openSettingsModal() {
+  loadKeysIntoForm();
+  document.getElementById('settingsOverlay').classList.add('show');
+}
+
+function openConnectModal() {
+  const list = document.getElementById('connect-list');
+  list.innerHTML = Object.entries(PLATFORMS).map(([id, p]) => {
+    const isConn = !!state.connections[id];
+    const hasKey = !!state.keys[id];
+    const connData = state.connections[id];
+    return `
+    <div class="plat-card" style="cursor:default">
+      <div class="plat-card-header">
+        <div class="plat-icon-lg" style="background:${p.bg};color:${p.color}">${p.short}</div>
+        <div class="plat-card-info">
+          <div class="plat-card-name">${p.name}</div>
+          <div class="plat-card-desc">${isConn?(connData?.channelName||'Connecté'):(hasKey?'Clé API configurée':'Client ID requis')}</div>
+        </div>
+        ${isConn
+          ? `<button class="btn btn-danger btn-sm" onclick="disconnect('${id}')">Déconnecter</button>`
+          : hasKey
+            ? `<button class="btn btn-primary btn-sm" onclick="launchOAuth('${id}')">Se connecter</button>`
+            : `<button class="btn btn-secondary btn-sm" onclick="closeOverlay('connectOverlay');setTimeout(openSettingsModal,200)">Config. API</button>`
+        }
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('connectOverlay').classList.add('show');
+}
+
+function closeOverlay(id, e) {
+  if (!e || e.target === document.getElementById(id))
+    document.getElementById(id).classList.remove('show');
+}
+
+function toggleCard(id) {
+  const card = document.getElementById('card-'+id);
+  card.classList.toggle('expanded');
+}
+
+function updateNavPlatforms() {
+  const el = document.getElementById('nav-platforms');
+  el.innerHTML = Object.entries(PLATFORMS).map(([id, p]) => {
+    const isConn = !!state.connections[id];
+    const data = state.data[id];
+    const name = data?.name || state.connections[id]?.channelName || p.name;
+    return `
+    <div class="plat-nav" onclick="toast('${p.name}: ${isConn?'Connecté':'Non connecté'}','${p.color}')">
+      <div class="plat-dot" style="background:${p.color}"></div>
+      <span style="flex:1;font-size:12px;color:${isConn?p.color:'var(--hint)'}">${name}</span>
+      ${isConn?`<span class="plat-badge">Live</span>`:`<span class="plat-badge nc">—</span>`}
+    </div>`;
+  }).join('');
+}
+
+function updateUserPill() {
+  const connected = Object.keys(state.connections);
+  const firstPlat = connected[0];
+  const avatarEl = document.getElementById('userAvatar');
+  const nameEl = document.getElementById('userName');
+  const subEl = document.getElementById('userSub');
+
+  if (!firstPlat) {
+    avatarEl.textContent = '?';
+    avatarEl.style.background = 'linear-gradient(135deg,var(--accent2),var(--tiktok))';
+    nameEl.textContent = 'Non connecté';
+    subEl.textContent = 'Connectez une plateforme';
+    return;
+  }
+
+  const data = state.data[firstPlat];
+  const conn = state.connections[firstPlat];
+  const displayName = data?.name || conn?.channelName || PLATFORMS[firstPlat]?.name;
+  nameEl.textContent = displayName;
+  subEl.textContent = connected.length+' plateforme'+(connected.length>1?'s':'') + ' connectée'+(connected.length>1?'s':'');
+
+  if (data?.avatar) {
+    avatarEl.innerHTML = `<img src="${data.avatar}" style="width:100%;height:100%;border-radius:8px;object-fit:cover">`;
+  } else {
+    avatarEl.textContent = PLATFORMS[firstPlat]?.short || '?';
+    avatarEl.style.background = `linear-gradient(135deg,${PLATFORMS[firstPlat]?.color},${PLATFORMS[firstPlat]?.color}88)`;
+  }
+}
+
+function showPage(page) {
+  state.page = page;
+  document.querySelectorAll('.nav-item').forEach(el=>el.classList.remove('active'));
+  const titles = {overview:'Vue d\'ensemble',analytics:'Analytiques',audience:'Audience',revenue:'Revenus'};
+  document.getElementById('pageTitle').textContent = titles[page]||page;
+  renderPage();
+}
+
+function setPeriod(btn, p) {
+  state.period = p;
+  document.querySelectorAll('.period-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if (lineChartInst) lineChartInst.destroy();
+  if (donutChartInst) donutChartInst.destroy();
+  renderPage();
+}
+
+function refreshData() {
+  const btn = document.getElementById('refreshBtn');
+  btn.classList.add('loading');
+  // Re-fetch data for connected platforms
+  Object.entries(state.connections).forEach(([plat, conn]) => {
+    if (conn.token && conn.type === 'token') {
+      fetchPlatformData(plat, conn.token);
+    }
+  });
+  setTimeout(() => {
+    btn.classList.remove('loading');
+    toast('✓ Données actualisées', '#4ade80');
+  }, 1500);
+  renderPage();
+}
+
+function showLocalServerModal() {
+  document.getElementById('localServerOverlay').classList.add('show');
+}
+
+function copyCmd(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    toast('✓ Commande copiée !', '#4ade80');
+  }).catch(() => {
+    toast('Copiez manuellement : ' + text, '#fbbf24');
+  });
+}
+
+let toastTimer;
+function toast(msg, color) {
+  clearTimeout(toastTimer);
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastDot').style.background = color||'var(--accent)';
+  document.getElementById('toast').classList.add('show');
+  toastTimer = setTimeout(()=>document.getElementById('toast').classList.remove('show'), 3000);
+}
+
+/* ══════════════════════════════════════
+   INIT
+══════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded', () => {
+  // Handle OAuth callback first
+  handleOAuthCallback();
+
+  // Load existing connections data
+  Object.entries(state.connections).forEach(([plat, conn]) => {
+    if (!state.data[plat]) {
+      state.data[plat] = { connected: true, name: conn.channelName || PLATFORMS[plat]?.name };
+    }
+  });
+
+  updateNavPlatforms();
+  updateUserPill();
+  renderPage();
+});
+</script>
+</body>
+</html>
